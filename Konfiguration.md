@@ -1,5 +1,7 @@
 # Konfiguration
 
+*This page is also available fully in English: [Configuration-English](Configuration-English)*
+
 Zwei getrennte Konfigurationsebenen: **`.env`-Dateien** (Verbindungs-/Geheimniswerte, nur beim Start gelesen) und die **`Settings`-Tabelle** in der Datenbank (im Betrieb über `GET/PUT /settings/` änderbar).
 
 ## `.env`-Dateien
@@ -44,5 +46,9 @@ Zwei getrennte Konfigurationsebenen: **`.env`-Dateien** (Verbindungs-/Geheimnisw
 | `opcua_node_auftragssteuerung` | `Auftragssteuerung_MES` | MES-Kommando-/Steuer-Node |
 | `opcua_node_status` | `StatusMES` | Status-Node unter Feedback |
 | `opcua_node_produktqueue_pattern` | `Produktqueue[{index}]` | Namensmuster je Queue-Slot; muss `{index}` enthalten |
+| `opcua_node_lager_gehaeuse` | `LagerGehaeuse` | Gehäuselager-Knoten (Gesamtzahl + rot/silber/schwarz), gelesen über `GET /plc-storage/` |
+| `opcua_node_magazin_deckel_1` | `MagazinDeckel_1` | Deckelmagazin 1 (blau), Stückzahl |
+| `opcua_node_magazin_deckel_2` | `MagazinDeckel_2` | Deckelmagazin 2 (grün), Stückzahl |
+| `opcua_node_lager_produkte` | `LagerProdukte` | Hochregallager-Knoten (Gesamtzahl + je Produkt/Farbe) |
 
-Nur die **Browse-Namen** sind konfigurierbar, nicht ihre strukturelle Position im Baum (die ist im OPC-UA-Client fest verdrahtet). `settings_service.apply_settings()` hält zusätzlich einen In-Memory-Cache aktuell und spiegelt `polling_interval_ms` in `plc_handshake.POLL_INTERVAL_S`. Ändern über `PUT /settings/` ist jederzeit möglich — außer die Ziel-Node eines Auftragstyps, während ein Auftrag dieses Typs aktiv läuft (**409**).
+Nur die **Browse-Namen** sind konfigurierbar, nicht ihre strukturelle Position im Baum (die ist im OPC-UA-Client fest verdrahtet). Das gilt auch für die vier Lagerknoten oben — ihre Felder (z. B. `StueckzahlGesamt`, `StueckzahlRot`) sind im `PlcStorageGateway` fest verdrahtet, nur der Browse-Name des jeweiligen Elternknotens ist einstellbar. `settings_service.apply_settings()` hält zusätzlich einen In-Memory-Cache aktuell und spiegelt `polling_interval_ms` in `plc_handshake.POLL_INTERVAL_S`. Ändern über `PUT /settings/` ist jederzeit möglich — außer die Ziel-Node eines Auftragstyps, während ein Auftrag dieses Typs aktiv läuft (**409**); die Lagerknoten unterliegen dieser Sperre nicht.

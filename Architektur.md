@@ -1,5 +1,7 @@
 # Architektur
 
+*This page is also available fully in English: [Architecture-English](Architecture-English)*
+
 ## Drei-Schichten-Architektur + direkte PLC-Anbindung
 
 ```
@@ -10,8 +12,8 @@
                             │ HTTP / REST
 ┌───────────────────────────▼──────────────────────────────┐
 │              FastAPI Backend (Port 8000)                  │
-│  /storage  /productionorder  /deliveryorder  /orders      │
-│              /settings  /analytics                        │
+│  /storage  /plc-storage  /productionorder  /deliveryorder │
+│  /orders  /settings  /analytics                            │
 └──────────┬────────────────────────────────┬───────────────┘
            │ SQLAlchemy / psycopg           │ OPC UA
 ┌──────────▼───────────────────┐  ┌─────────▼───────────────┐
@@ -19,7 +21,7 @@
 └────────────────────────────────┘  └──────────────────────────┘
 ```
 
-Zusätzlich liest ein unabhängiger Hintergrund-Consumer Lagerbestandsmeldungen aus RabbitMQ (siehe unten).
+Zusätzlich liest ein unabhängiger Hintergrund-Consumer Lagerbestandsmeldungen aus RabbitMQ (siehe unten), und ein eigenes `PlcStorageGateway` liest die Lagerknoten (Gehäuse, Deckelmagazine, Hochregal) direkt per OPC UA (siehe unten, Abschnitt „Live-Lagerbestand“).
 
 ## Der Auftrags-Worker (`OrderWorkerHost`)
 
@@ -45,3 +47,13 @@ Aktuell **aktiv verdrahtet** ist nur die **eingehende** Richtung: `backend/app/w
 Eine **ausgehende** Publisher-Klasse (`RabbitMQClient`/`send_storage_message` in `backend/app/clients/rabbitmq/base.py`) existiert im Code, wird aber **von keiner laufenden Stelle der Anwendung aufgerufen** — kein Router, kein Service, kein Worker ruft sie auf. Sie ist ein Baustein für eine künftige ausgehende Veröffentlichung von Lagermengen-Änderungen, kein aktuelles Verhalten.
 
 Details zum Nachrichtenformat: [Konfiguration](Konfiguration) und [README → RabbitMQ Integration](https://github.com/Berufskolleg-Meschede/MESchede#rabbitmq-integration).
+
+## Live-Lagerbestand (`PlcStorageGateway`)
+
+Seit [Issue #57](https://github.com/Berufskolleg-Meschede/MESchede/issues/57) liest die `/inventory`-Seite des Frontends **nicht mehr** über `/storage`/RabbitMQ, sondern live über `GET /plc-storage/`. `backend/app/clients/plc_storage_gateway.py` hält dafür eine **eigene, von der Auftrags-PLC-Verbindung unabhängige** OPC-UA-Verbindung in genau einem I/O-Thread (`ThreadPoolExecutor(max_workers=1)`) und liest bei jeder Anfrage konsistent vier Lagerknoten unterhalb von `DB_MES_Schnittstelle`:
+
+- `LagerGehaeuse` — Gesamtzahl sowie Stückzahlen rot/silber/schwarz
+- `MagazinDeckel_1` (blau) und `MagazinDeckel_2` (grün) — jeweils eine Stückzahl
+- `LagerProdukte` — Gesamtzahl sowie Stückzahlen je Produkt (Salz/Pfeffer) und Farbe (rot/silber/schwarz)
+
+Schlägt ein Lesevorgang fehl (`OSError`, `TimeoutError`, `KeyError`, `ValueError`, OPC-UA-Fehler), antwortet `/plc-storage/` mit **503** und die Verbindung wird verworfen (`reconnect()`), damit der nächste Versuch neu aufbaut statt einen kaputten Zustand weiterzuverwenden. Die Browse-Namen aller vier Knoten sind — wie bei den Auftragsknoten — über [Konfiguration](Konfiguration) einstellbar, ihre Position im Baum ist fest. Die alten `/storage`-Endpunkte und der RabbitMQ-Consumer laufen unverändert weiter, haben aber aktuell keinen Frontend-Aufrufer mehr.

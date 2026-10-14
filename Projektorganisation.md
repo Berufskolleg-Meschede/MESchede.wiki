@@ -1,5 +1,7 @@
 # Projektorganisation
 
+*This page is also available fully in English: [Project-Organization-English](Project-Organization-English)*
+
 Die fachliche Planung liegt im Repository unter [`docs/issues/projektwoche/`](https://github.com/Berufskolleg-Meschede/MESchede/tree/main/docs/issues/projektwoche) und wird hier nur verlinkt, nicht dupliziert.
 
 ## Themen-Issues („Projektwoche“)

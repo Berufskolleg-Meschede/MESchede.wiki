@@ -1,5 +1,7 @@
 # Entwicklung und Tests
 
+*This page is also available fully in English: [Development-and-Tests-English](Development-and-Tests-English)*
+
 ## Lokales Setup
 
 ```bash
@@ -31,6 +33,7 @@ Breite Abdeckung der Order-Pipeline, des PLC-Handshakes und der Settings, u. a.:
 - **PLC/OPC-UA**: `test_opc_ua_client.py` (Node-Discovery, Alias-Namen, Schreiben/Lesen, Reset-Semantik), `test_plc_handshake.py`, `test_plc_order_gateway.py`, `test_mes_auftrag.py` (Validierung der Auftragskontrakte)
 - **Order-Pipeline**: `test_order_dispatch.py`, `test_order_domain.py`, `test_order_recovery.py`, `test_order_reliability.py`, `test_order_repository.py`, `test_order_services.py`, `test_orders_api.py` (HTTP-Verträge), `test_order_migrations.py` (echte Alembic-Upgrades gegen Postgres)
 - **Settings & Storage**: `test_settings.py`, `test_storage_consumer.py`
+- **Live-Lagerbestand**: `test_plc_storage_gateway.py` (Verbindungsaufbau/-abbruch, Lesefehler, Reconnect), `test_plc_storage_api.py` (HTTP-Vertrag von `GET /plc-storage/`, inkl. 503), ergänzend in `test_opc_ua_client.py`
 - **Betrieb**: `test_worker_diagnostics.py`, `test_startup_script.py` (Container-Entrypoint, Wartet auf DB-Bereitschaft)
 
 **Bekannte Lücken:** Für `analytics.py`/`analytics_router.py` und den Review-Pfad über `orders_router.py` gibt es keine eigene Testdatei — nur beiläufige Abdeckung über andere Tests. `backend/app/workers/diagnostics.py` (`WorkerDiagnostics`) wirkt im laufenden Code unbenutzt (nicht in `main.py` verdrahtet, nirgends importiert außer in sich selbst) — vor einer Doku als „aktuelles Verhalten“ erst verifizieren, ob das noch zutrifft.

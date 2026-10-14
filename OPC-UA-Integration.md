@@ -1,5 +1,7 @@
 # OPC-UA-Integration
 
+*This page is also available fully in English: [OPC-UA-Integration-English](OPC-UA-Integration-English)*
+
 Diese Seite fasst den aktuellen Stand kurz zusammen. Die **maßgebliche, vollständige** Beschreibung (Node-Details, Ablauf, Testanleitung) steht in [`docs/opc-ua-integration.md`](https://github.com/Berufskolleg-Meschede/MESchede/blob/main/docs/opc-ua-integration.md) im Repository — bitte dort nachschlagen statt hier zu duplizieren, damit es keine zwei abweichenden Wahrheiten gibt.
 
 ## Kurzüberblick
@@ -18,6 +20,10 @@ Diese Seite fasst den aktuellen Stand kurz zusammen. Die **maßgebliche, vollst�
 - Der Produktkatalog-Reader für `DB_MES_Schnittstelle.Produktspezifikationen` ist **noch nicht implementiert** — vor einer Umsetzung müssen die echten Browse-Namen/Feldgrenzen geprüft werden.
 - Es ist aktuell **nicht bestätigt**, dass die SPS einen Ergebnis-Zähler oder ein Gut/Schlecht-Feld pro Produkt liefert; ohne Bestätigung der Steuerungsgruppe bleiben produzierte/gute/defekte Mengen unbekannt (siehe Gut/Schlecht-Logik in [Datenmodell und API](Datenmodell-und-API)).
 - Eine live beobachtete, durchlaufende Feedback-Sequenz (`0→1→5→0→1→5…`) bei einer Testauslieferung ist **nicht durch Backend-Änderungen als behoben belegt** — weitere Live-Auslieferungen erst nach Klärung mit dem Steuerungsteam.
+
+## Live-Lagerbestand (separate Verbindung)
+
+Der Auftrags-Handshake oben betrifft nur `/productionorder` und `/deliveryorder`. Die `/inventory`-Seite liest unabhängig davon per `GET /plc-storage/` vier Lagerknoten (`LagerGehaeuse`, `MagazinDeckel_1`/`_2`, `LagerProdukte`) über eine eigene OPC-UA-Verbindung (`PlcStorageGateway`), ohne den Auftrags-Worker zu berühren. Details: [Architektur](Architektur#live-lagerbestand-plcstoragegateway) und [Konfiguration](Konfiguration).
 
 ## Testen ohne echte Anlage
 

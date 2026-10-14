@@ -1,5 +1,7 @@
 # Mitwirken
 
+*This page is also available fully in English: [Contributing-English](Contributing-English)*
+
 ## Git-Feature-Branch-Workflow
 
 Konvention der letzten Themen-Issues: `feature/#<Issue-Nr>-<Kurzbeschreibung>`, abgeleitet von `main` (z. B. `feature/#51-Aktualisierung-der-Projekt-README-und-Generierung-des-Projekt-Wikis`, `feature/#31-Analysenübersicht`).

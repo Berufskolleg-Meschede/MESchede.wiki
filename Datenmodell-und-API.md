@@ -1,5 +1,7 @@
 # Datenmodell und API
 
+*This page is also available fully in English: [Data-Model-and-API-English](Data-Model-and-API-English)*
+
 Vollständige, aus dem Code verifizierte Referenz. Quelle: `backend/app/models/*.py`, `backend/app/routers/*.py`, `backend/app/services/*.py`.
 
 ## Zwei parallele Order-Modelle
@@ -31,6 +33,16 @@ Im Code existieren **zwei** Order-Konzepte nebeneinander:
 | GET | `/storage/status` | RabbitMQ-Consumer-Status (`configured`, `connected`, `last_error`, Staleness via `STORAGE_STALE_AFTER_SECONDS`) |
 | GET | `/storage/` | Alle Artikel mit Bestand (Outer Join — Artikel ohne Bestandszeile erscheinen mit `quantity=null`) |
 | GET/POST/PATCH | `/storage/{item_id}`, `/storage/{item_id}/{amount}` | Einzelzugriff, Anlage, Update, relative Mengenänderung |
+
+Aktuell ohne Frontend-Aufrufer (siehe `/plc-storage` unten und [Architektur](Architektur#live-lagerbestand-plcstoragegateway)).
+
+### `/plc-storage` (Live-Lagerbestand, seit [Issue #57](https://github.com/Berufskolleg-Meschede/MESchede/issues/57))
+
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| GET | `/plc-storage/` | Konsistenter Live-Snapshot von `LagerGehaeuse` (Gesamt + rot/silber/schwarz), `MagazinDeckel_1`/`_2` (blau/grün) und `LagerProdukte` (Gesamt + je Produkt/Farbe), direkt per OPC UA gelesen; **503** bei PLC-Fehler |
+
+Unabhängig von der Durable-Order-Pipeline und vom `/storage`-RabbitMQ-Pfad; eigene PLC-Verbindung über `PlcStorageGateway`. Das ist, was die `/inventory`-Seite des Frontends tatsächlich abfragt.
 
 ### `/productionorder` und `/deliveryorder` (Durable-Pipeline, identischer Vertrag je Typ)
 

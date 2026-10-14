@@ -1,5 +1,7 @@
 # Deployment
 
+*This page is also available fully in English: [Deployment-English](Deployment-English)*
+
 ## Dev vs. Prod Compose
 
 | | `docker-compose.yaml` (Dev) | `docker-compose.prod.yml` (Prod) |
