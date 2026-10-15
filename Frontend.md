@@ -1,29 +1,34 @@
 # Frontend
 
-*This page is also available fully in English: [Frontend-English](Frontend-English)*
+The UI is a Next.js App Router application. Server-side routes proxy requests to the FastAPI backend; configure `MES_BACKEND_URL` and `BACKEND_INTERNAL_URL` for the deployment environment.
 
-Next.js (App Router), serverseitig über zwei Proxy-Routen mit dem FastAPI-Backend verbunden. Seite für Seite, Stand aktueller Code:
+## Pages
 
-| Seite | Zeigt echte Backend-Daten? | Beschreibung |
-|---|---|---|
-| `/dashboard` | ✅ Ja | Kombinierte Betriebsübersicht über `GET /orders/overview`: Stat-Kacheln (ausstehend/laufend/Review nötig/abgeschlossen), Quellen-Frische je Typ, Dispatch-/Review-Hinweis, aktive Läufe mit Produktqueue-Detail, FIFO-Warteliste. |
-| `/production-orders`, `/delivery-orders` | ✅ Ja | Gemeinsame `OrdersSection`-Komponente: paginierte, durchsuchbare, nach Status filterbare Auftragsliste, Review-Dialog (postet `RunReview` inkl. Optimistic-Concurrency/Idempotenz-Key gegen `POST /orders/runs/{run_id}/reviews`). |
-| `/analytics` | ✅ Ja | Datumsbereich- und Typfilter gegen `GET /analytics/`; Stat-Kacheln + Lauftabelle. **Keine Diagramme** — `recharts` ist als Abhängigkeit vorhanden, wird aber nirgends im Code verwendet. |
-| `/inventory` | ✅ Ja | Live-Lagerbestand über `GET /plc-storage/` (Polling alle 5 s): Deckelmagazine (blau/grün), Gehäuselager (gesamt + rot/silber/schwarz) und Hochregallager (gesamt + je Produkt/Farbe), direkt aus der SPS. Nutzt **nicht mehr** `GET /storage/` — siehe [Architektur → Live-Lagerbestand](Architektur#live-lagerbestand-plcstoragegateway). Bei PLC-Fehler (**503**) erscheint ein Fehlerhinweis statt veralteter Werte. |
-| `/settings` | ✅ Ja | Formular für die OPC-UA-Node-Namen und das Polling-Intervall über `GET/PUT /settings/`, inkl. visuellem Node-Baum. |
-| `/machines` | ❌ Leerer Stub | `export default function MachinePage() { return null }` — rendert nichts und ist nicht in der Sidebar-Navigation verlinkt. Mock-Daten dafür existieren in `lib/api.ts`, werden aber von nirgends aufgerufen. |
-| `/` | – | Reiner Redirect auf `/dashboard`. |
+| Route | Function |
+|---|---|
+| `/` | Redirects to `/dashboard`. |
+| `/dashboard` | Combined production and delivery overview, worker/source status, active and waiting orders. |
+| `/production-orders` | Production order list, manual order entry, detail, and run review. |
+| `/delivery-orders` | Delivery order list, manual order entry, detail, and run review. |
+| `/inventory` | Live PLC stock snapshot from `GET /plc-storage/`. |
+| `/analytics` | Historical run view with date and order type filters. |
+| `/settings` | PLC node names and polling interval from `GET/PUT /settings/`. |
 
-## Proxy-Mechanismus
+Order entry uses the catalog and available capacity supplied by `/orders/input-context`. It can explicitly request catalog refresh before submission. A successful `202` means the order has been persisted, not that the PLC has started it. The run detail and dashboard show execution state and offer manual review when a run needs an operator decision.
 
-Zwei unabhängige serverseitige Next.js-Routen reichen Anfragen an das Backend weiter:
+## Backend proxy routes
 
-- **`app/api/mes/[...path]/route.ts`** — erlaubt nur `GET`/`POST` für `productionorder`, `deliveryorder`, `orders`. Ziel: `MES_BACKEND_URL` (Fallback `http://127.0.0.1:8000`).
-- **`app/api/[...path]/route.ts`** (generisch, alle Methoden) und **`app/api/analytics/route.ts`** — genutzt für `settings`, `storage`, `plc-storage`, `analytics`. Ziel: `BACKEND_INTERNAL_URL` (Fallback `http://localhost:8000`) — im Produktions-Compose explizit auf `http://backend:8000` gesetzt.
+- `/api/mes/[...path]` forwards order and shared order operations to `MES_BACKEND_URL` (fallback `http://127.0.0.1:8000`).
+- `/api/[...path]` and `/api/analytics` forward settings, storage, PLC storage, and analytics requests to `BACKEND_INTERNAL_URL` (fallback `http://localhost:8000`). Production Compose configures the internal service URL.
 
-Details zu beiden Variablen: [Konfiguration](Konfiguration).
+The `/inventory` route reads live PLC data via `/plc-storage`; the legacy database-backed `/storage` API is not the inventory page's data source.
 
-## Tests
+## Development
 
-- **Playwright e2e** (`playwright.config.ts`): startet einen Echo-Fixture-Backend (`tests/support/backend-server.mjs`) und `next dev`; prüft den `/api/mes`-Proxy (`tests/proxy.spec.ts`) und das Auftrags-UI inkl. Review-Dialog, responsives Layout (`tests/orders.spec.ts`).
-- **Preview-Harness** (`npm run dev:preview` / `test:preview`): startet die echte Frontend-App gegen einen in-memory Fixture-Store (`PreviewOrderStore`, kein Backend/Postgres/PLC nötig) mit sichtbarem Hinweis-Banner (`MES_PREVIEW_MODE=true`). `tests/preview/store.test.mjs` testet den Store direkt (FIFO, idempotente/konfliktbehaftete Reviews, Validierung), `tests/preview/ui.spec.ts` fährt den vollen UI-Flow inkl. Review und Reset.
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Use the scripts declared in `frontend/package.json` for available checks and browser tests. See [Development and Tests](Development-and-Tests).

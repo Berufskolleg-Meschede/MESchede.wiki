@@ -1,32 +1,40 @@
 # Deployment
 
-*This page is also available fully in English: [Deployment-English](Deployment-English)*
+## Compose files
 
-## Dev vs. Prod Compose
+| File | Use |
+|---|---|
+| `docker-compose.yaml` | Local development: PostgreSQL and backend; run the frontend separately with `npm run dev`. |
+| `docker-compose.prod.yml` | NAS deployment: published GHCR backend and frontend images behind Traefik. |
 
-| | `docker-compose.yaml` (Dev) | `docker-compose.prod.yml` (Prod) |
-|---|---|---|
-| Postgres-Image | `postgres:18.3-alpine3.23` | `postgres:18.1-alpine3.23` *(abweichende Patch-Version — beim Aktualisieren beide im Blick behalten)* |
-| Backend/Frontend | lokal gebaut (`build: ./backend`), Frontend separat per `npm run dev` | vorgefertigte GHCR-Images, hinter Traefik, eigenes `SmartFactory`-Netzwerk |
-| Netzwerk | Standard-Bridge | `mes-backend` (intern) + `SmartFactory` (für Traefik-Routing) |
+The production Compose file expects the NAS Docker networks and environment files to exist. It runs database migrations from the backend container entrypoint before starting the service. Back up the database before deploying schema-changing versions.
 
-## CI: Image-Build (`.github/workflows/docker-publish.yml`, „Build and Push Docker Images to GHCR“)
+## GHCR image publishing
 
-- **Trigger:** `push` auf `main`, `pull_request` gegen `main`, `workflow_dispatch`.
-- **Zwei Jobs** (`build-backend`, `build-frontend`), bauen aus `./backend`/`./frontend` mit dem jeweiligen `Dockerfile`.
-- **Images:** `ghcr.io/<owner, kleingeschrieben>/meschede-backend` und `…meschede-frontend`, mit den Tags `:latest` und `:sha-<7-stelliger Commit-SHA>`.
-- **Push-Bedingung:** Images werden auch bei PRs **gebaut** (zur Validierung), aber nur bei `push`/`workflow_dispatch` tatsächlich nach GHCR **gepusht** (`push: ${{ github.event_name != 'pull_request' }}`).
-- `docker-compose.prod.yml` referenziert exakt diese Images über `${MES_IMAGE_TAG:-latest}` — zum Pinnen auf einen bestimmten Commit kann `MES_IMAGE_TAG=sha-xxxxxxx` gesetzt werden.
+The workflow `.github/workflows/docker-publish.yml` builds independent images from `backend/Dockerfile` and `frontend/Dockerfile`:
 
-## Traefik-Routing (Prod)
+- `ghcr.io/berufskolleg-meschede/meschede-backend`
+- `ghcr.io/berufskolleg-meschede/meschede-frontend`
 
-- Backend: `Host(mes-api.smartfactory.local)` → Port 8000
-- Frontend: `Host(mes.smartfactory.local)` → Port 3000
+Images are published on pushes to `main`, pushes of valid `vMAJOR.MINOR.PATCH` tags (optional prerelease suffix), and published GitHub Releases with a `v` tag. Pull requests do not publish images. Maintainers can also manually run the workflow from `main` with an existing `release_tag`; the workflow checks out that tag's source.
 
-## Betrieb auf dem NAS
+Each publishing run tags both images with `latest`, `sha-<7 character commit>`, and, when a release tag is supplied, the release tag. GitHub Release assets do not need to contain container archives: GHCR is the registry used by the NAS to pull the images.
 
-RabbitMQ läuft als eigener Docker-Container auf dem Synology-NAS (AMQP-Port `50450`, Web-UI `50451` — siehe [README → RabbitMQ Integration](https://github.com/Berufskolleg-Meschede/MESchede#rabbitmq-integration)). Die echten Zugangsdaten liegen nicht im Repository.
+## Pin a version on the NAS
 
-## Environment-Dateien
+Set this in the environment file used by `docker-compose.prod.yml`:
 
-Siehe [Konfiguration](Konfiguration) für die vollständige Variablenliste aus `backend/.env.example`, `backend/.env.db.example` und `frontend/.env.example`.
+```env
+MES_IMAGE_TAG=v0.2.1
+```
+
+Then pull and recreate the services:
+
+```bash
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d
+```
+
+Check the GitHub Actions run for both image build jobs and confirm the requested tag exists in the two GHCR packages before deploying. To roll forward or back, change `MES_IMAGE_TAG` and repeat the pull/up commands.
+
+See [Configuration](Configuration) for secrets, network targets, and environment files. Do not commit production secrets.

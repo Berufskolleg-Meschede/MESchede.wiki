@@ -1,30 +1,27 @@
-# OPC-UA-Integration
+# OPC UA Integration
 
-*This page is also available fully in English: [OPC-UA-Integration-English](OPC-UA-Integration-English)*
+The backend communicates with the Siemens S7 PLC using OPC UA. The detailed, current protocol and offline test guide is maintained in [`docs/opc-ua-integration.md`](https://github.com/Berufskolleg-Meschede/MESchede/blob/main/docs/opc-ua-integration.md); consult it before changing the handshake or testing against equipment.
 
-Diese Seite fasst den aktuellen Stand kurz zusammen. Die **maßgebliche, vollständige** Beschreibung (Node-Details, Ablauf, Testanleitung) steht in [`docs/opc-ua-integration.md`](https://github.com/Berufskolleg-Meschede/MESchede/blob/main/docs/opc-ua-integration.md) im Repository — bitte dort nachschlagen statt hier zu duplizieren, damit es keine zwei abweichenden Wahrheiten gibt.
+## Order handshake
 
-## Kurzüberblick
+Production and delivery use the same order worker and handshake implementation. The configured order nodes contain a header, product queue, and feedback. In the current interface, `Feedback.StatusMES` values `0`, `1`, and `5` represent idle, started, and finished. The MES sends the start command only after writing and checking the order data. It cleans its input fields and acknowledges completion after finished feedback is observed.
 
-- Produktion nutzt `DB_MES_Schnittstelle.MESAuftragProduktion`, Kommissionierung/Lieferung die Kommissionier-Node (`MESAuftragKommissionieren`, mit Unterstützung für die auf der SPS tatsächlich verwendete Schreibweise `MESAuftragKommisionieren`, ein `s`).
-- Beide Auftragstypen laufen über **denselben** Handshake-Code und pollen alle 0,5 s (`POLL_INTERVAL_S`, aus den Settings abgeleitet).
-- Status/Kommando: `Feedback.StatusMES` (`0`=idle, `1`=gestartet, `5`=fertig), `Kopf.Auftragssteuerung_MES` (MES schreibt `1`=Start, `0`=Quittierung).
-- Die Produktmenge (`Inhalt.Anzahl`) wird **aus der Länge der Produktqueue abgeleitet**, nie separat mitgegeben.
-- Node-Namen (Kopf/Inhalt/Feedback/Auftragssteuerung/Status/Produktqueue-Pattern) sind über [Settings](Konfiguration) konfigurierbar — nur die *Browse-Namen*, nicht ihre Position im Baum.
-- Vor dem Start werden `Inhalt.Anzahl` und jede `ProduktID`/`Seriennummer` zurückgelesen; bei Abweichung wird nicht gestartet.
-- Nach Feedback `5` werden alle MES-Eingabefelder in **jedem** exponierten Queue-Slot geleert (nicht nur die aktuell befüllten), erst dann `Anzahl=0`, dann `Auftragssteuerung_MES=0`.
-- Ein verlorener/unsicherer Schreibvorgang führt **nie** zu einer wiederholten Startanfrage — nur Lese-/Quittierungs-Operationen werden wiederholt.
+The worker does not automatically repeat an uncertain start write. It reconnects and observes state, and it reconciles persisted active work after a backend restart. Both order types share a FIFO, so only one order is sent at a time.
 
-## Offene Punkte (Stand Code + `docs/opc-ua-integration.md`)
+Node browse names can be updated from `/settings/`. Only configured names are variable; node structure and field names remain defined by the PLC contract.
 
-- Der Produktkatalog-Reader für `DB_MES_Schnittstelle.Produktspezifikationen` ist **noch nicht implementiert** — vor einer Umsetzung müssen die echten Browse-Namen/Feldgrenzen geprüft werden.
-- Es ist aktuell **nicht bestätigt**, dass die SPS einen Ergebnis-Zähler oder ein Gut/Schlecht-Feld pro Produkt liefert; ohne Bestätigung der Steuerungsgruppe bleiben produzierte/gute/defekte Mengen unbekannt (siehe Gut/Schlecht-Logik in [Datenmodell und API](Datenmodell-und-API)).
-- Eine live beobachtete, durchlaufende Feedback-Sequenz (`0→1→5→0→1→5…`) bei einer Testauslieferung ist **nicht durch Backend-Änderungen als behoben belegt** — weitere Live-Auslieferungen erst nach Klärung mit dem Steuerungsteam.
+## Product catalog
 
-## Live-Lagerbestand (separate Verbindung)
+The application reads the PLC catalog from `DB_MES_Schnittstelle.Produktspezifikation` (singular; the former plural spelling is retained as a compatibility alias). It skips the empty catalog index zero and uses actual product IDs and descriptions. A complete catalog snapshot is stored in PostgreSQL. The worker refreshes it periodically; a stale or unavailable catalog blocks admission of a new order until a valid snapshot is available.
 
-Der Auftrags-Handshake oben betrifft nur `/productionorder` und `/deliveryorder`. Die `/inventory`-Seite liest unabhängig davon per `GET /plc-storage/` vier Lagerknoten (`LagerGehaeuse`, `MagazinDeckel_1`/`_2`, `LagerProdukte`) über eine eigene OPC-UA-Verbindung (`PlcStorageGateway`), ohne den Auftrags-Worker zu berühren. Details: [Architektur](Architektur#live-lagerbestand-plcstoragegateway) und [Konfiguration](Konfiguration).
+`GET /orders/input-context` reads the stored catalog. `POST /orders/catalog/sync` explicitly refreshes it from the PLC and does not submit an order or write PLC nodes. A one-off import without starting the order worker is documented in the repository integration guide.
 
-## Testen ohne echte Anlage
+## Live inventory
 
-VS-Code-Launch-Profil **„Backend (FastAPI, PLC debugging)“** (`.vscode/launch.json`) startet den Server **ohne** `--reload` (ein Reload würde laufende Worker-Tasks abbrechen). Beispielauftrag: `backend/examples/production-order.json`. Lokale Regressionstests (simulierte PLC, kein Anlagenkontakt): `cd backend && python3 -m pytest -q`.
+`GET /plc-storage/` reads the housing, lid magazine, and high-rack nodes directly from the PLC using a connection separate from order dispatch. The frontend `/inventory` page polls this endpoint. A PLC error is returned as `503`; it is not silently replaced with RabbitMQ or stale database values.
+
+## Result certainty and equipment testing
+
+A completed handshake is not by itself proof of a good unit count. Configure `OPC_UA_PRODUCT_RESULTS` only for result codes confirmed by the controls team and enable the corresponding verified-contract setting only after that confirmation. Unknown results are not measured quality. Do not infer production quantities from the requested queue.
+
+Use the **Backend (FastAPI, PLC debugging)** launch profile without auto-reload for equipment-connected sessions. Use the simulated PLC tests for offline development. The integration guide records known limits and the steps for controlled testing.
